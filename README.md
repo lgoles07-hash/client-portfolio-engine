@@ -32,7 +32,7 @@ Reports land in `output/` (one `.md` IPS and one `.png` per client).
 
 All weights, caps, and splits are named constants in `engine/allocate.py`. They are modeling choices to defend (and tweak) in an interview, not industry standards.
 
-## Known limitations (be upfront about these)
+## Known limitations 
 
 - **Annual returns only.** Intra-year drawdowns (March 2020) are understated. Next step: monthly returns from the same ETF proxies.
 - **ETF proxies, not indexes.** Returns come from SPY, EFA, VNQ, AGG, TIP and SHV (Yahoo Finance via `fetch_data.py`; see `data/SOURCE.txt`). They are net of fund expenses, so they run slightly below the underlying indexes.
