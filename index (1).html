@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client-to-Portfolio Advisory Engine</title>
+<meta name="description" content="Enter a client's age, goals, risk tolerance and loss limit. The engine builds a portfolio, stress-tests it against 2008, 2020 and 2022, and writes the Investment Policy Statement.">
+<meta name="color-scheme" content="light dark">
+<style>
+:root {
+  --ground: #E8EDEF;
+  --paper: #FBFCFC;
+  --ink: #12262C;
+  --ink-2: #4B5F67;
+  --rule: #C7D3D8;
+  --rule-soft: #DDE5E8;
+  --bar: #7C97A3;
+  --action: #17415F;
+  --action-ink: #FFFFFF;
+  --alert: #B03A2A;
+  --alert-bg: #F8E7E3;
+  --ok: #2E6B4E;
+  --ok-bg: #E3F0E8;
+  --c-us: #17415F;
+  --c-intl: #3F7DA8;
+  --c-reit: #8CB6D3;
+  --c-bond: #2E6B4E;
+  --c-tips: #84B598;
+  --c-cash: #C9B27A;
+  --shadow: 0 1px 2px rgba(18,38,44,.08), 0 12px 32px -12px rgba(18,38,44,.22);
+  --sans: "Avenir Next", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0E181C;
+    --paper: #15232A;
+    --ink: #E4EDEF;
+    --ink-2: #9DB2BA;
+    --rule: #2B3F47;
+    --rule-soft: #213138;
+    --bar: #6E8996;
+    --action: #7FB1D6;
+    --action-ink: #0E181C;
+    --alert: #EE8573;
+    --alert-bg: #3A1F1B;
+    --ok: #6FC09A;
+    --ok-bg: #16322A;
+    --c-us: #7FB1D6;
+    --c-intl: #4E8BB5;
+    --c-reit: #2F5F80;
+    --c-bond: #5FAE87;
+    --c-tips: #3A7A5A;
+    --c-cash: #BFA865;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px -12px rgba(0,0,0,.6);
+  }
+}
+@media print {
+  :root {
+    --ground: #fff; --paper: #fff; --ink: #12262C; --ink-2: #4B5F67; --rule: #C7D3D8; --rule-soft: #DDE5E8;
+    --bar: #7C97A3; --action: #17415F; --alert: #B03A2A; --alert-bg: #F8E7E3; --ok: #2E6B4E; --ok-bg: #E3F0E8;
+    --c-us: #17415F; --c-intl: #3F7DA8; --c-reit: #8CB6D3; --c-bond: #2E6B4E; --c-tips: #84B598; --c-cash: #C9B27A;
+    --shadow: none;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+a { color: var(--action); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; border-radius: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.page { max-width: 1240px; margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2rem); }
+
+/* ---------- top bar and intro ---------- */
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 1.1rem 0; border-bottom: 1px solid var(--rule); }
+.top strong { font-weight: 650; letter-spacing: -0.01em; }
+.top a { font-size: .95rem; }
+.intro { padding: clamp(1.1rem, 2.6vw, 1.9rem) 0 clamp(1rem, 2.2vw, 1.6rem); }
+.intro h1 { margin: 0 0 .55rem; font-size: clamp(1.75rem, 3.6vw, 2.6rem); line-height: 1.1; letter-spacing: -0.025em; font-weight: 700; }
+.intro p { margin: 0; max-width: 74ch; color: var(--ink-2); font-size: 1.02rem; }
+
+.notice { margin: 0 0 1.25rem; padding: .75rem 1rem; border-left: 4px solid var(--alert); background: var(--alert-bg); font-size: .95rem; }
+
+/* ---------- workspace ---------- */
+.workspace { display: grid; grid-template-columns: minmax(280px, 350px) minmax(0, 1fr); gap: clamp(1.5rem, 3vw, 2.5rem); align-items: start; padding-bottom: 3rem; }
+.intake { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; padding: 0 .35rem 1rem 0; scrollbar-width: thin; }
+.intake-title { margin: 0 0 .5rem; font-size: 1.15rem; font-weight: 650; letter-spacing: -0.01em; }
+.presets { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-bottom: .8rem; }
+.presets-label { flex: 0 0 100%; font-size: .85rem; color: var(--ink-2); }
+.presets button { font: inherit; font-size: .86rem; padding: .3rem .62rem; border: 1px solid var(--rule); background: transparent; color: var(--ink); border-radius: 999px; cursor: pointer; }
+.presets button[aria-pressed="true"] { background: var(--action); color: var(--action-ink); border-color: var(--action); }
+fieldset { border: 0; border-top: 1px solid var(--rule); margin: 0; padding: .65rem 0 .15rem; min-width: 0; }
+legend { padding: 0 .5rem 0 0; font-weight: 650; font-size: .95rem; }
+.field { display: block; margin: 0 0 .7rem; }
+.field-label, .field > span { display: block; font-size: .86rem; color: var(--ink-2); margin-bottom: .2rem; }
+.field-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .2rem; }
+.field-head .field-label { margin: 0; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+input[type="text"], input[type="number"], select {
+  width: 100%; font: inherit; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 6px; padding: .4rem .6rem; min-height: 2.3rem;
+}
+input[type="range"] { width: 100%; accent-color: var(--action); margin: 0; }
+.slider { display: grid; grid-template-columns: 1fr 3.4rem; gap: .6rem; align-items: center; }
+.slider output { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.seg { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--paper); }
+.seg label { position: relative; text-align: center; cursor: pointer; border-left: 1px solid var(--rule); }
+.seg label:first-child { border-left: 0; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: block; padding: .4rem 0; font-variant-numeric: tabular-nums; }
+.seg label:has(input:checked) { background: var(--action); color: var(--action-ink); font-weight: 650; }
+.seg label:has(input:focus-visible) { outline: 3px solid var(--action); outline-offset: -3px; }
+.seg-note { font-size: .86rem; font-weight: 650; color: var(--ink); text-align: right; }
+.form-error { margin: .5rem 0 0; padding: .6rem .75rem; background: var(--alert-bg); border-left: 4px solid var(--alert); font-size: .9rem; }
+
+/* ---------- the document ---------- */
+.ips { background: var(--paper); box-shadow: var(--shadow); padding: clamp(1.25rem, 3.2vw, 2.75rem); font-family: var(--serif); line-height: 1.6; min-width: 0; }
+.ips h2, .ips h3, .ips th, .ips .sans { font-family: var(--sans); }
+.ips-head { display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: start; border-bottom: 2px solid var(--ink); padding-bottom: 1rem; margin-bottom: 1.5rem; }
+.ips-kind { margin: 0 0 .15rem; font-family: var(--sans); font-size: .95rem; color: var(--ink-2); }
+.ips-name { margin: 0; font-size: clamp(1.6rem, 3.2vw, 2.3rem); line-height: 1.12; letter-spacing: -0.02em; font-weight: 700; overflow-wrap: anywhere; }
+.ips-meta { margin: .4rem 0 0; font-size: .92rem; color: var(--ink-2); font-style: italic; }
+.btn { font: inherit; font-family: var(--sans); font-size: .92rem; font-weight: 600; padding: .55rem 1rem; border-radius: 6px; border: 1px solid var(--action); background: var(--action); color: var(--action-ink); cursor: pointer; white-space: nowrap; }
+.ips h3 { margin: 2.25rem 0 .7rem; font-size: 1.12rem; font-weight: 650; letter-spacing: -0.01em; padding-top: .9rem; border-top: 1px solid var(--rule); }
+.ips p { margin: .5rem 0; }
+
+.verdict { padding: 1.1rem 1.25rem 1rem; border-left: 5px solid var(--ok); background: var(--ok-bg); }
+.verdict.breach { border-left-color: var(--alert); background: var(--alert-bg); }
+.verdict h2 { margin: 0 0 .35rem; font-size: clamp(1.15rem, 2.2vw, 1.45rem); line-height: 1.25; letter-spacing: -0.015em; font-weight: 650; }
+.verdict p { margin: .3rem 0 0; font-size: .98rem; }
+figure { margin: 1rem 0 0; }
+figcaption { font-family: var(--sans); font-size: .85rem; color: var(--ink-2); margin-top: .3rem; }
+.chart-slot { width: 100%; min-height: 120px; }
+.chart-slot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-slot text { font-family: var(--sans); font-size: 11.5px; fill: var(--ink-2); }
+.chart-slot .lbl-alert { fill: var(--alert); font-weight: 650; }
+.chart-slot .halo { paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+
+dl.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .75rem 1.5rem; margin: 0; }
+dl.facts div { border-top: 1px solid var(--rule-soft); padding-top: .4rem; }
+dl.facts dt { font-family: var(--sans); font-size: .82rem; color: var(--ink-2); }
+dl.facts dd { margin: 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+
+.alloc-bar { display: flex; height: 2.6rem; border-radius: 4px; overflow: hidden; margin: .5rem 0 1rem; }
+.alloc-bar > div { display: grid; place-items: center; font-family: var(--sans); font-size: .82rem; font-weight: 650; color: #fff; min-width: 0; overflow: hidden; }
+.alloc-bar > div.dark-text { color: #12262C; }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .97rem; }
+th, td { text-align: left; padding: .5rem .6rem .5rem 0; border-bottom: 1px solid var(--rule-soft); vertical-align: baseline; }
+th { font-size: .82rem; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--rule); }
+td.num, th.num { text-align: right; padding-right: .9rem; }
+td.neg { color: var(--alert); }
+tr.total td { font-weight: 650; border-top: 1px solid var(--rule); }
+.chip { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .5rem; vertical-align: -1px; }
+.scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: .5rem 0 1rem; }
+.scores div { border-top: 3px solid var(--ink); padding-top: .35rem; }
+.scores b { display: block; font-family: var(--sans); font-size: 1.9rem; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.scores span { font-family: var(--sans); font-size: .84rem; color: var(--ink-2); }
+ul.notes, ul.plain { margin: .5rem 0; padding-left: 1.2rem; }
+ul.notes li, ul.plain li { margin: .3rem 0; }
+ul.notes li.warn { list-style: none; margin-left: -1.2rem; padding: .6rem .8rem; border-left: 4px solid var(--alert); background: var(--alert-bg); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; font-family: var(--sans); font-size: .9rem; margin: 0 0 .5rem; }
+.legend i { display: inline-block; width: 1.5rem; height: 0; border-top: 3px solid var(--c-us); vertical-align: middle; margin-right: .4rem; }
+.legend i.dash { border-top: 2px dashed var(--ink-2); }
+
+/* ---------- method and footer ---------- */
+.method { border-top: 1px solid var(--rule); padding: 2.5rem 0 3rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 2rem clamp(1.5rem, 4vw, 4rem); }
+.method h2 { margin: 0 0 .6rem; font-size: 1.5rem; letter-spacing: -0.02em; line-height: 1.15; }
+.method p { margin: .5rem 0; color: var(--ink-2); max-width: 56ch; }
+.method ol { margin: 0; padding-left: 1.4rem; max-width: 64ch; }
+.method li { margin: 0 0 .9rem; padding-left: .3rem; }
+.method li b { font-weight: 650; }
+.limits h3 { margin: 1.5rem 0 .4rem; font-size: 1.05rem; }
+footer { border-top: 1px solid var(--rule); padding: 1.25rem 0 2.5rem; font-size: .9rem; color: var(--ink-2); display: grid; gap: .4rem; }
+footer p { margin: 0; max-width: 90ch; }
+
+@media (max-height: 880px) and (min-width: 901px) {
+  .intake { position: static; max-height: none; overflow: visible; }
+}
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .intake { position: static; max-height: none; overflow: visible; padding-right: 0; }
+  .method { grid-template-columns: minmax(0, 1fr); }
+}
+.livebar { display: none; }
+@media (max-width: 900px) {
+  .livebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .65rem clamp(1rem, 3vw, 2rem) calc(.65rem + env(safe-area-inset-bottom)); background: var(--action); color: var(--action-ink); text-decoration: none; font-size: .92rem; box-shadow: 0 -6px 20px -8px rgba(0,0,0,.35); }
+  .livebar[hidden] { display: none; }
+  .livebar.breach { background: var(--alert); color: #fff; }
+  .livebar b { font-weight: 700; }
+  .livebar span:last-child { text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  body { padding-bottom: 5rem; }
+}
+@media (max-width: 560px) {
+  .ips-head { grid-template-columns: 1fr; }
+  .scores { grid-template-columns: 1fr; }
+  .scores div { display: grid; grid-template-columns: 4rem 1fr; gap: .75rem; align-items: baseline; }
+}
+@media print {
+  body { background: #fff; font-size: 12px; }
+  .top, .intro, .intake, .method, footer, .notice, .ips-actions, .livebar { display: none !important; }
+  .page { max-width: none; padding: 0; }
+  .workspace { display: block; padding: 0; }
+  .ips { box-shadow: none; padding: 0; }
+  .ips h3, figure, table, .verdict, dl.facts { break-inside: avoid; }
+  .alloc-bar > div, .verdict, ul.notes li.warn, .chip { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <strong>Client-to-Portfolio Advisory Engine</strong>
+    <a href="https://github.com/lgoles07-hash/client-portfolio-engine">Code and tests on GitHub</a>
+  </header>
+
+  <section class="intro">
+    <h1>Turn a client profile into a policy statement.</h1>
+    <p>Enter a client's age, goal, risk tolerance, and the biggest one-year loss they could sit through. The engine builds the portfolio, tests it against 2008, 2020, and 2022, and writes the Investment Policy Statement. Change any answer and the document rewrites itself.</p>
+  </section>
+
+  <div id="dataNotice" class="notice" role="status" hidden></div>
+  <noscript><p class="notice">This tool runs in your browser and needs JavaScript turned on.</p></noscript>
+
+  <div class="workspace">
+    <form id="intake" class="intake" autocomplete="off" novalidate aria-label="Client intake">
+      <h2 class="intake-title">Client intake</h2>
+      <div class="presets" role="group" aria-label="Start from an example">
+        <span class="presets-label">Start from an example</span>
+        <button type="button" data-preset="harold" aria-pressed="false">Retiree, 68</button>
+        <button type="button" data-preset="rivera" aria-pressed="false">Couple, 52</button>
+        <button type="button" data-preset="alex" aria-pressed="false">Young saver, 27</button>
+      </div>
+
+      <fieldset>
+        <legend>About the client</legend>
+        <label class="field"><span>Name</span><input id="f-name" type="text" maxlength="60"></label>
+        <div class="row2">
+          <label class="field"><span>Age</span><input id="f-age" type="number" inputmode="numeric" min="18" max="100" step="1"></label>
+          <label class="field"><span>Time horizon (years)</span><input id="f-horizon" type="number" inputmode="numeric" min="1" max="60" step="1"></label>
+        </div>
+        <label class="field"><span>Main goal</span>
+          <select id="f-goal">
+            <option value="growth">Grow wealth</option>
+            <option value="retirement">Retire comfortably</option>
+            <option value="education">Pay for education</option>
+            <option value="income">Generate income</option>
+            <option value="preservation">Preserve capital</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Risk</legend>
+        <div class="field">
+          <div class="field-head"><span class="field-label" id="lbl-rt">Risk tolerance</span><span class="seg-note" id="note-rt"></span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-rt" id="seg-rt"></div>
+        </div>
+        <div class="field">
+          <div class="field-head"><span class="field-label" id="lbl-stab">Income stability</span><span class="seg-note" id="note-stab"></span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-stab" id="seg-stab"></div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="f-loss">Largest one-year loss they could sit through</label>
+          <div class="slider"><input id="f-loss" type="range" min="1" max="60" step="1"><output id="o-loss" for="f-loss"></output></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Money</legend>
+        <div class="field">
+          <label class="field-label" for="f-liq">Share needed within the next three years</label>
+          <div class="slider"><input id="f-liq" type="range" min="0" max="60" step="1"><output id="o-liq" for="f-liq"></output></div>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Portfolio value ($)</span><input id="f-value" type="number" inputmode="numeric" min="1" step="1000"></label>
+          <label class="field"><span>Added each year ($)</span><input id="f-contrib" type="number" inputmode="numeric" min="0" step="500"></label>
+        </div>
+      </fieldset>
+      <p id="formError" class="form-error" role="alert" hidden></p>
+    </form>
+
+    <article id="ips" class="ips" aria-label="Investment Policy Statement">
+      <p class="sans">Loading return data.</p>
+    </article>
+  </div>
+
+  <a id="livebar" class="livebar" href="#ips" hidden aria-label="Live result. Jump to the full statement."></a>
+
+  <section class="method" aria-labelledby="method-h">
+    <div>
+      <h2 id="method-h">How the engine decides</h2>
+      <p>Each step is a plain rule you can read in the code. The weights are my modeling choices, not industry standards, and the guardrail in step 6 is the part I'd most like to discuss with an advisor.</p>
+      <p>Inside the allocation, equity is 10% real estate and the rest split 65/35 between US and international stocks. Fixed income is 75% aggregate bonds and 25% inflation-protected bonds.</p>
+    </div>
+    <ol>
+      <li><b>Score willingness.</b> The 1 to 5 risk tolerance answer is rescaled to 0 to 10.</li>
+      <li><b>Score ability.</b> Time horizon counts 40%, income stability 20%, near-term cash needs 25%, and age 15%.</li>
+      <li><b>Blend the two.</b> The lower score gets 80% of the weight. A nervous client gets a calm plan, and a client who can't afford risk doesn't get one just because they want it.</li>
+      <li><b>Set equity.</b> Start at 15% plus 75% of the score, adjust for the goal (income −5 points, preservation −10, growth +5), round to the nearest 5 points, and cap it by horizon: 20% at two years or less, 45% at five, 65% at ten.</li>
+      <li><b>Carve out cash.</b> At least 2%, or the share the client needs within three years if that's larger.</li>
+      <li><b>Test the loss limit.</b> Cut equity in 5-point steps while each cut improves the worst calendar year by at least half a point. If the client's limit still can't be met, the document says so instead of forcing a result.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <p id="sourceNote">Return data: loading.</p>
+    <p>Built by Luca Goles, University of Pittsburgh. <a href="https://github.com/lgoles07-hash/client-portfolio-engine">Source code</a> and <a href="https://www.linkedin.com/in/luca-goles-901806338">LinkedIn</a>. Illustrative model output, not investment advice.</p>
+  </footer>
+</div>
+
+<script id="engine">
+/* ENGINE START: a line-for-line port of the Python engine in the repo. No DOM access in this block. */
+const ASSETS = ["US Equity", "Intl Equity", "REITs", "US Bonds", "TIPS", "Cash"];
+const PROXIES = {
+  "US Equity": "SPY (S&P 500)", "Intl Equity": "EFA (MSCI EAFE)", "REITs": "VNQ (US REITs)",
+  "US Bonds": "AGG (US Aggregate Bond)", "TIPS": "TIP (US TIPS)", "Cash": "SHV (0-1yr Treasuries)"
+};
+const RANGE_PTS = { "US Equity": 0.05, "Intl Equity": 0.05, "REITs": 0.03, "US Bonds": 0.05, "TIPS": 0.03, "Cash": 0.02 };
+const BENCH_6040 = { "US Equity": 0.36, "Intl Equity": 0.24, "US Bonds": 0.40 };
+const GOAL_ADJUST = { preservation: -0.10, income: -0.05, retirement: 0.0, education: 0.0, growth: 0.05 };
+const GOAL_TEXT = {
+  growth: "Long-term capital appreciation",
+  retirement: "Accumulate and sustain assets for retirement",
+  education: "Fund future education expenses",
+  income: "Generate sustainable portfolio income with moderate growth",
+  preservation: "Preserve capital with modest real growth"
+};
+const HORIZON_CAPS = [[2, 0.20], [5, 0.45], [10, 0.65]];
+const EQUITY_MIN = 0.10, EQUITY_MAX = 0.90, MIN_CASH = 0.02;
+const SCENARIOS = [
+  ["2008 Global Financial Crisis", [2008]],
+  ["2020 calendar year (hides the March crash)", [2020]],
+  ["2022 rate shock (stocks and bonds down)", [2022]],
+  ["2007-2009 crisis cycle", [2007, 2008, 2009]],
+  ["Full period", null]
+];
+
+/* Python's round() rounds exact ties to even; JavaScript's rounds them up. These match Python. */
+function roundHalfEven(x) {
+  const f = Math.floor(x);
+  if (x - f === 0.5) return f % 2 === 0 ? f : f + 1;
+  return Math.round(x);
+}
+function pyRound2(x) {
+  const t = x * 8;
+  if (Number.isInteger(t) && t % 2 !== 0) {            // exact tie such as 0.125 or 0.375
+    const y = x * 100, f = Math.floor(y);
+    return (f % 2 === 0 ? f : f + 1) / 100;
+  }
+  return Number(x.toFixed(2));
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/).filter(Boolean);
+  const head = lines[0].split(",").map(s => s.trim());
+  const yi = head.indexOf("year");
+  if (yi < 0) throw new Error('The data file needs a "year" column.');
+  const idx = {};
+  ASSETS.forEach(a => {
+    const i = head.indexOf(a);
+    if (i < 0) throw new Error('The data file is missing the column "' + a + '".');
+    idx[a] = i;
+  });
+  const years = [], data = {};
+  ASSETS.forEach(a => { data[a] = []; });
+  for (const line of lines.slice(1)) {
+    const c = line.split(",");
+    const y = parseInt(c[yi], 10);
+    if (Number.isNaN(y)) continue;
+    years.push(y);
+    ASSETS.forEach(a => {
+      const v = parseFloat(c[idx[a]]);
+      if (Number.isNaN(v)) throw new Error("Bad value for " + a + " in " + y + ".");
+      data[a].push(v / 100);
+    });
+  }
+  if (years.length < 3) throw new Error("The data file needs at least three years of returns.");
+  return { years, data };
+}
+
+function portfolioReturns(w, R) {
+  return R.years.map((_, i) => {
+    let s = 0;
+    for (const a of ASSETS) s += (w[a] || 0) * R.data[a][i];
+    return s;
+  });
+}
+function totalReturn(r) { return r.reduce((acc, x) => acc * (1 + x), 1) - 1; }
+function minOf(arr) { let m = Infinity, k = -1; arr.forEach((v, i) => { if (v < m) { m = v; k = i; } }); return { value: m, index: k }; }
+function mean(a) { return a.reduce((s, x) => s + x, 0) / a.length; }
+function std(a) {                                       // sample standard deviation (ddof = 1)
+  if (a.length < 2) return NaN;
+  const m = mean(a);
+  return Math.sqrt(a.reduce((s, x) => s + (x - m) * (x - m), 0) / (a.length - 1));
+}
+function metrics(r, rf) {
+  const n = r.length;
+  const path = [1];
+  r.forEach(x => path.push(path[path.length - 1] * (1 + x)));
+  let peak = 1, mdd = 0;
+  path.forEach(v => { peak = Math.max(peak, v); mdd = Math.min(mdd, v / peak - 1); });
+  const excess = r.map((x, i) => x - rf[i]);
+  const sd = std(excess);
+  return {
+    cagr: Math.pow(path[n], 1 / n) - 1,
+    vol: std(r),
+    worst: Math.min(...r),
+    maxDD: mdd,
+    sharpe: n > 2 && sd > 0 ? mean(excess) / sd : NaN
+  };
+}
+function stressTable(w, R, value) {
+  const port = portfolioReturns(w, R), bench = portfolioReturns(BENCH_6040, R);
+  const rows = [];
+  for (const [name, years] of SCENARIOS) {
+    const idx = years === null ? R.years.map((_, i) => i) : years.map(y => R.years.indexOf(y)).filter(i => i >= 0);
+    if (!idx.length) continue;
+    const p = totalReturn(idx.map(i => port[i])), b = totalReturn(idx.map(i => bench[i]));
+    rows.push({ name, portfolio: p, bench: b, dollars: p * value });
+  }
+  return rows;
+}
+function growthOf(w, R, start) {
+  const out = [start];
+  portfolioReturns(w, R).forEach(r => out.push(out[out.length - 1] * (1 + r)));
+  return out;
+}
+
+function compose(equity, cash) {
+  equity = Math.min(equity, 1 - cash);
+  const reits = 0.10 * equity, core = equity - reits;
+  const us = 0.65 * core, intl = 0.35 * core;
+  const fixed = 1 - equity - cash;
+  const tips = 0.25 * fixed, agg = 0.75 * fixed;
+  const raw = { "US Equity": us, "Intl Equity": intl, "REITs": reits, "US Bonds": agg, "TIPS": tips, "Cash": cash };
+  const w = {};
+  ASSETS.forEach(a => { w[a] = pyRound2(raw[a]); });
+  let big = ASSETS[0];
+  ASSETS.forEach(a => { if (w[a] > w[big]) big = a; });
+  const total = ASSETS.reduce((s, a) => s + w[a], 0);
+  w[big] = pyRound2(w[big] + (1 - total));
+  return w;
+}
+function toleranceScore(p) { return (p.riskTolerance - 1) / 4 * 10; }
+function capacityScore(p) {
+  const horizon = Math.min(p.horizonYears, 30) / 30 * 10;
+  const stability = (p.incomeStability - 1) / 4 * 10;
+  const liquidity = (1 - Math.min(p.liquidityNeed / 0.30, 1)) * 10;
+  const age = Math.max(0.0, Math.min(1.0, (75 - p.age) / 45)) * 10;
+  return 0.40 * horizon + 0.20 * stability + 0.25 * liquidity + 0.15 * age;
+}
+function validateProfile(p) {
+  const errs = [];
+  if (!(p.age >= 18 && p.age <= 100)) errs.push("Age must be between 18 and 100.");
+  if (!(p.horizonYears >= 1)) errs.push("Years until the money is needed must be at least 1.");
+  if (!(p.portfolioValue > 0)) errs.push("Portfolio value must be more than $0.");
+  if (!(p.annualContribution >= 0)) errs.push("Yearly additions can't be negative.");
+  if (!GOAL_ADJUST.hasOwnProperty(p.goal)) errs.push("Pick a goal.");
+  return errs;
+}
+const pct0 = x => (x * 100).toFixed(0) + "%";
+const MINUS = "\u2212";
+function pctTxt(x, d) {                                  // signed percent with a true minus sign
+  const s = (Math.abs(x) * 100).toFixed(d);
+  return (x < 0 && Number(s) !== 0 ? MINUS : "") + s + "%";
+}
+function attribute(w, R, yearIndex) {                   // how much of one year's return came from each part
+  const part = a => (w[a] || 0) * R.data[a][yearIndex];
+  return {
+    equity: part("US Equity") + part("Intl Equity") + part("REITs"),
+    fixed: part("US Bonds") + part("TIPS"),
+    cash: part("Cash")
+  };
+}
+function buildAllocation(p, R) {
+  const notes = [];
+  const tol = toleranceScore(p), cap = capacityScore(p);
+  const score = 0.8 * Math.min(tol, cap) + 0.2 * Math.max(tol, cap);
+  if (cap < tol - 1) notes.push({ kind: "info", text: "Capacity (" + cap.toFixed(1) + ") is below stated tolerance (" + tol.toFixed(1) + "), so the score is pulled toward capacity." });
+  else if (tol < cap - 1) notes.push({ kind: "info", text: "Tolerance (" + tol.toFixed(1) + ") is below capacity (" + cap.toFixed(1) + "), so the score is pulled toward tolerance and the client can stick with the plan." });
+
+  let equity = 0.15 + 0.75 * score / 10 + GOAL_ADJUST[p.goal];
+  equity = Math.min(EQUITY_MAX, Math.max(EQUITY_MIN, equity));
+  equity = roundHalfEven(equity / 0.05) * 0.05;
+  const adj = GOAL_ADJUST[p.goal];
+  if (adj) notes.push({ kind: "info", text: "The goal (" + p.goal + ") adjusts equity by " + (adj > 0 ? "+" : MINUS) + Math.abs(adj * 100).toFixed(0) + " points." });
+
+  for (const [maxYears, capEq] of HORIZON_CAPS) {
+    if (p.horizonYears <= maxYears) {
+      if (equity > capEq) { equity = capEq; notes.push({ kind: "info", text: "A horizon of " + p.horizonYears + " years caps equity at " + pct0(capEq) + "." }); }
+      break;
+    }
+  }
+  const cash = Math.max(MIN_CASH, pyRound2(p.liquidityNeed));
+  if (cash > MIN_CASH) notes.push({ kind: "info", text: "Cash is set to " + pct0(cash) + " to cover near-term withdrawals." });
+  if (equity > 1 - cash) equity = pyRound2(1 - cash);
+  const pre = pyRound2(equity);
+
+  const worstOf = eq => minOf(portfolioReturns(compose(eq, cash), R));
+  while (worstOf(equity).value < -p.maxLoss && equity > EQUITY_MIN + 1e-9) {
+    const candidate = pyRound2(equity - 0.05);
+    if (worstOf(candidate).value - worstOf(equity).value < 0.005) break;
+    equity = candidate;
+  }
+  const weights = compose(equity, cash);
+  const worst = worstOf(equity);
+  if (equity < pre) notes.push({ kind: "info", text: "Loss guardrail: equity was cut from " + pct0(pre) + " to " + pct0(equity) + " (worst historical year now " + pctTxt(worst.value, 1) + ", client limit " + pct0(p.maxLoss) + ")." });
+  const breach = worst.value < -p.maxLoss;
+  let attr = null;
+  if (breach) {
+    attr = attribute(weights, R, worst.index);
+    const yr = R.years[worst.index];
+    notes.push({ kind: "warn", text: "Warning: the worst historical year (" + yr + ") is " + pctTxt(worst.value, 1) + ", beyond the client's " + pct0(p.maxLoss) + " limit, and cutting equity further does not close the gap. In " + yr + ", bonds and TIPS contributed " + (attr.fixed * 100).toFixed(1).replace("-", MINUS) + " points and stocks and REITs " + (attr.equity * 100).toFixed(1).replace("-", MINUS) + " points. Discuss expectations with the client or consider a larger cash or short-duration bucket." });
+  }
+  return { weights, tolScore: tol, capScore: cap, score, equityPre: pre, equityFinal: equity, cash, notes, worst, breach, attr };
+}
+/* ENGINE END */
+</script>
+
+<script id="ui">
+(function () {
+  "use strict";
+
+  const SAMPLE_CSV = "year,US Equity,Intl Equity,REITs,US Bonds,TIPS,Cash\n2007,5.5,11.2,-15.7,7.0,11.6,4.7\n2008,-37.0,-43.4,-37.7,5.2,-2.4,1.5\n2009,26.5,31.8,28.0,5.9,11.4,0.1\n2010,15.1,7.8,27.9,6.5,6.4,0.1\n2011,2.1,-12.1,8.3,7.8,13.6,0.1\n2012,16.0,17.3,19.7,4.2,7.0,0.1\n2013,32.4,22.8,2.9,-2.0,-8.6,0.0\n2014,13.7,-4.9,28.0,6.0,3.6,0.0\n2015,1.4,-0.8,2.8,0.5,-1.4,0.1\n2016,12.0,1.0,8.6,2.6,4.7,0.3\n2017,21.8,25.0,8.7,3.5,3.0,0.9\n2018,-4.4,-13.8,-4.0,0.0,-1.3,1.9\n2019,31.5,22.0,28.7,8.7,8.4,2.1\n2020,18.4,7.8,-8.0,7.5,11.0,0.7\n2021,28.7,11.3,41.3,-1.5,6.0,0.0\n2022,-18.1,-14.5,-24.9,-13.0,-11.8,1.5\n2023,26.3,18.2,11.4,5.5,3.9,5.1\n2024,25.0,3.8,4.9,1.3,1.8,5.2\n";
+
+  const PRESETS = {
+    harold: { name: "Harold Baker", age: 68, horizonYears: 15, goal: "income", riskTolerance: 2, incomeStability: 5, liquidityNeed: 10, maxLoss: 10, portfolioValue: 1400000, annualContribution: 0 },
+    rivera: { name: "Maria and Tom Rivera", age: 52, horizonYears: 13, goal: "retirement", riskTolerance: 3, incomeStability: 4, liquidityNeed: 5, maxLoss: 25, portfolioValue: 850000, annualContribution: 30000 },
+    alex:   { name: "Alex Chen", age: 27, horizonYears: 35, goal: "growth", riskTolerance: 4, incomeStability: 4, liquidityNeed: 2, maxLoss: 40, portfolioValue: 45000, annualContribution: 12000 }
+  };
+  const RT_LABELS = ["Very conservative", "Conservative", "Moderate", "Aggressive", "Very aggressive"];
+  const STAB_LABELS = ["Very uncertain", "Uncertain", "Steady", "Secure", "Very secure"];
+  const COLORS = { "US Equity": "var(--c-us)", "Intl Equity": "var(--c-intl)", "REITs": "var(--c-reit)", "US Bonds": "var(--c-bond)", "TIPS": "var(--c-tips)", "Cash": "var(--c-cash)" };
+  const DARK_TEXT = { "REITs": true, "TIPS": true, "Cash": true };
+
+  const $ = id => document.getElementById(id);
+  let R = null;
+  let model = null;
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const usd = x => (x < 0 ? MINUS : "") + "$" + Math.round(Math.abs(x)).toLocaleString("en-US");
+
+  /* ---------- segmented controls ---------- */
+  function buildSeg(id, name, labels) {
+    const el = $(id);
+    el.innerHTML = labels.map((_, i) =>
+      '<label><input type="radio" name="' + name + '" value="' + (i + 1) + '" aria-label="' + (i + 1) + ", " + labels[i] + '"><span>' + (i + 1) + "</span></label>").join("");
+  }
+  buildSeg("seg-rt", "rt", RT_LABELS);
+  buildSeg("seg-stab", "stab", STAB_LABELS);
+
+  /* ---------- reading and writing the form ---------- */
+  function radioValue(name) { const r = document.querySelector('input[name="' + name + '"]:checked'); return r ? Number(r.value) : NaN; }
+  function setRadio(name, v) { const r = document.querySelector('input[name="' + name + '"][value="' + v + '"]'); if (r) r.checked = true; }
+  function syncOutputs() {
+    $("o-loss").textContent = $("f-loss").value + "%";
+    $("o-liq").textContent = $("f-liq").value + "%";
+    const rt = radioValue("rt"), st = radioValue("stab");
+    $("note-rt").textContent = rt ? RT_LABELS[rt - 1] : "";
+    $("note-stab").textContent = st ? STAB_LABELS[st - 1] : "";
+  }
+  function writeForm(p) {
+    $("f-name").value = p.name; $("f-age").value = p.age; $("f-horizon").value = p.horizonYears;
+    $("f-goal").value = p.goal; setRadio("rt", p.riskTolerance); setRadio("stab", p.incomeStability);
+    $("f-loss").value = p.maxLoss; $("f-liq").value = p.liquidityNeed;
+    $("f-value").value = p.portfolioValue; $("f-contrib").value = p.annualContribution;
+    syncOutputs();
+  }
+  function readForm() {
+    return {
+      name: $("f-name").value.trim() || "Client",
+      age: Number($("f-age").value),
+      horizonYears: Number($("f-horizon").value),
+      goal: $("f-goal").value,
+      riskTolerance: radioValue("rt"),
+      incomeStability: radioValue("stab"),
+      liquidityNeed: Number($("f-liq").value) / 100,
+      maxLoss: Number($("f-loss").value) / 100,
+      portfolioValue: Number($("f-value").value),
+      annualContribution: Number($("f-contrib").value || 0)
+    };
+  }
+
+  /* ---------- charts (SVG drawn at the width of the page) ---------- */
+  function yearBarsSVG(w, rets, years, limit) {
+    const h = 262, m = { l: 46, r: 10, t: 26, b: 26 };
+    const pw = w - m.l - m.r, ph = h - m.t - m.b;
+    const worst = minOf(rets);
+    let lo = Math.min(-limit - 0.03, worst.value - 0.07), hi = Math.max(Math.max(...rets) + 0.02, 0.04);
+    const step = (hi - lo) > 0.55 ? 0.10 : 0.05;
+    const kLo = Math.floor(lo / step + 1e-9), kHi = Math.ceil(hi / step - 1e-9);
+    lo = kLo * step; hi = kHi * step;
+    const y = v => m.t + ph * (hi - v) / (hi - lo);
+    const n = rets.length, band = pw / n, bw = Math.max(4, band * 0.62);
+    let s = '<svg viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Calendar-year returns of the portfolio from ' + years[0] + " to " + years[n - 1] + ", compared with the client's " + pct0(limit) + ' loss limit.">';
+    for (let k = kLo; k <= kHi; k++) {
+      const v = k * step;
+      s += '<line x1="' + m.l + '" x2="' + (w - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--rule-soft)"/>';
+      s += '<text x="' + (m.l - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + (v < -1e-9 ? MINUS : "") + Math.abs(Math.round(v * 100)) + "%</text>";
+    }
+    s += '<line x1="' + m.l + '" x2="' + (w - m.r) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="var(--ink-2)"/>';
+    const everyYear = Math.max(1, Math.ceil(36 / band));
+    const breachIdx = rets.map((r, i) => (r < -limit ? i : -1)).filter(i => i >= 0);
+    const labelIdx = breachIdx.length && breachIdx.length <= 4 ? breachIdx : [worst.index];
+    rets.forEach((r, i) => {
+      const x = m.l + band * i + (band - bw) / 2;
+      const top = Math.min(y(r), y(0)), height = Math.max(1.5, Math.abs(y(r) - y(0)));
+      const breach = r < -limit;
+      s += '<rect x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + height.toFixed(1) + '" fill="' + (breach ? "var(--alert)" : "var(--bar)") + '"><title>' + years[i] + ": " + pctTxt(r, 1) + "</title></rect>";
+      if (i % everyYear === 0) s += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle">' + years[i] + "</text>";
+    });
+    labelIdx.forEach(i => {
+      const x = m.l + band * i + band / 2, r = rets[i];
+      s += '<text class="halo ' + (r < -limit ? "lbl-alert" : "") + '" x="' + x.toFixed(1) + '" y="' + (y(r) + 14) + '" text-anchor="middle">' + pctTxt(r, 1) + "</text>";
+    });
+    s += '<line x1="' + m.l + '" x2="' + (w - m.r) + '" y1="' + y(-limit) + '" y2="' + y(-limit) + '" stroke="var(--alert)" stroke-width="1.75" stroke-dasharray="6 4"/>';
+    s += '<line x1="' + m.l + '" x2="' + (m.l + 24) + '" y1="9" y2="9" stroke="var(--alert)" stroke-width="1.75" stroke-dasharray="6 4"/>';
+    s += '<text class="lbl-alert" x="' + (m.l + 30) + '" y="13">Client loss limit ' + MINUS + pct0(limit) + "</text>";
+    return s + "</svg>";
+  }
+
+  function niceStep(raw) {
+    const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+  }
+  function growthSVG(w, years, g1, g2) {
+    const h = 250, m = { l: 54, r: 14, t: 12, b: 26 };
+    const pw = w - m.l - m.r, ph = h - m.t - m.b;
+    const all = g1.concat(g2);
+    const step = niceStep((Math.max(...all) - Math.min(...all)) / 4);
+    const lo = Math.floor(Math.min(...all) / step) * step, hi = Math.ceil(Math.max(...all) / step) * step;
+    const n = g1.length - 1;
+    const x = i => m.l + pw * i / n, y = v => m.t + ph * (hi - v) / (hi - lo);
+    let s = '<svg viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Growth of $10,000 from ' + years[0] + " to " + years[years.length - 1] + ": the recommended portfolio ends at " + usd(g1[n]) + " and the 60/40 benchmark at " + usd(g2[n]) + '.">';
+    for (let v = lo; v <= hi + 1e-6; v += step) {
+      s += '<line x1="' + m.l + '" x2="' + (w - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--rule-soft)"/>';
+      s += '<text x="' + (m.l - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">$' + (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + "k</text>";
+    }
+    const line = (g, stroke, width, dash) => '<polyline fill="none" stroke="' + stroke + '" stroke-width="' + width + '"' + (dash ? ' stroke-dasharray="6 4"' : "") + ' stroke-linejoin="round" points="' + g.map((v, i) => x(i).toFixed(1) + "," + y(v).toFixed(1)).join(" ") + '"/>';
+    s += line(g2, "var(--ink-2)", 1.75, true) + line(g1, "var(--c-us)", 2.75, false);
+    const minGap = 44; let lastX = -1e9;
+    for (let i = 1; i <= n; i++) {
+      const wantLabel = i % 4 === 0 || i === n;
+      if (!wantLabel || x(i) - lastX < minGap) continue;
+      lastX = x(i);
+      s += '<text x="' + x(i).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle">' + years[i - 1] + "</text>";
+    }
+    s += '<text x="' + x(0) + '" y="' + (h - 8) + '" text-anchor="start">Start</text>';
+    return s + "</svg>";
+  }
+
+  function drawCharts() {
+    if (!model) return;
+    document.querySelectorAll("[data-chart]").forEach(el => {
+      const w = Math.max(300, Math.floor(el.clientWidth));
+      el.innerHTML = el.dataset.chart === "years"
+        ? yearBarsSVG(w, model.portRets, R.years, model.p.maxLoss)
+        : growthSVG(w, R.years, model.g1, model.g2);
+    });
+  }
+
+  /* ---------- the document ---------- */
+  function table(head, rows, cls) {
+    return '<div class="table-wrap"><table><thead><tr>' + head.map((h, i) => '<th class="' + (cls[i] || "") + '">' + h + "</th>").join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
+  }
+
+  function render() {
+    const p = readForm();
+    const errs = validateProfile(p);
+    if (!(p.riskTolerance >= 1) || !(p.incomeStability >= 1)) errs.push("Pick a risk tolerance and an income stability.");
+    const errEl = $("formError");
+    errEl.hidden = errs.length === 0;
+    errEl.textContent = errs.join(" ");
+    if (errs.length) return;
+
+    const alloc = buildAllocation(p, R);
+    const w = alloc.weights;
+    const portRets = portfolioReturns(w, R), benchRets = portfolioReturns(BENCH_6040, R);
+    const rf = R.data["Cash"];
+    const mp = metrics(portRets, rf), mb = metrics(benchRets, rf);
+    const stress = stressTable(w, R, p.portfolioValue);
+    const g1 = growthOf(w, R, 10000), g2 = growthOf(BENCH_6040, R, 10000);
+    model = { p, alloc, portRets, g1, g2 };
+
+    const first = R.years[0], last = R.years[R.years.length - 1];
+    const worstYear = R.years[alloc.worst.index], worstVal = alloc.worst.value;
+    const gap = Math.abs(worstVal + p.maxLoss) * 100;
+    const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+    let verdict;
+    if (alloc.breach) {
+      verdict = '<section class="verdict breach" aria-label="Loss limit check"><h2>The worst year, ' + worstYear + ", was " + pctTxt(worstVal, 1) + ", which is " + gap.toFixed(1) + " points past the " + pct0(p.maxLoss) + " loss limit.</h2>" +
+        "<p>Cutting equity further doesn't close the gap. In " + worstYear + ", bonds and TIPS contributed " + (alloc.attr.fixed * 100).toFixed(1).replace("-", MINUS) + " points of the result and stocks and REITs " + (alloc.attr.equity * 100).toFixed(1).replace("-", MINUS) + ". The honest next step is a conversation about expectations, or a bigger cash and short-duration bucket.</p>";
+    } else {
+      verdict = '<section class="verdict" aria-label="Loss limit check"><h2>No calendar year since ' + first + " falls past the " + pct0(p.maxLoss) + " loss limit. The worst, " + worstYear + ", was " + pctTxt(worstVal, 1) + ".</h2>" +
+        (alloc.equityFinal < alloc.equityPre - 1e-9 ? "<p>Equity was cut from " + pct0(alloc.equityPre) + " to " + pct0(alloc.equityFinal) + " to stay inside the limit.</p>" : "<p>The allocation below comes straight from the risk score, with no guardrail cut needed.</p>");
+    }
+    verdict += '<figure><div class="chart-slot" data-chart="years"></div><figcaption>Calendar-year return of the recommended portfolio. Red bars fall past the client\'s loss limit.</figcaption></figure></section>';
+
+    const facts = [
+      ["Age", p.age], ["Time horizon", p.horizonYears + " years"],
+      ["Portfolio value", usd(p.portfolioValue)], ["Yearly additions", usd(p.annualContribution)],
+      ["Main objective", GOAL_TEXT[p.goal]],
+      ["Needed within three years", pct0(p.liquidityNeed)],
+      ["Largest tolerable one-year loss", pct0(p.maxLoss)]
+    ].map(([k, v]) => "<div><dt>" + k + "</dt><dd>" + esc(v) + "</dd></div>").join("");
+
+    const bar = ASSETS.filter(a => w[a] > 0).map(a =>
+      '<div style="width:' + (w[a] * 100) + "%;background:" + COLORS[a] + '" class="' + (DARK_TEXT[a] ? "dark-text" : "") + '" title="' + a + " " + pct0(w[a]) + '">' + (w[a] >= 0.07 ? pct0(w[a]) : "") + "</div>").join("");
+    const allocRows = ASSETS.map(a => {
+      const lo = Math.max(0, w[a] - RANGE_PTS[a]), hi = Math.min(1, w[a] + RANGE_PTS[a]);
+      return '<tr><td><span class="chip" style="background:' + COLORS[a] + '"></span>' + a + '</td><td class="num">' + pct0(w[a]) + '</td><td class="num">' + pct0(lo) + " to " + pct0(hi) + "</td><td>" + PROXIES[a] + "</td></tr>";
+    });
+    allocRows.push('<tr class="total"><td>Total equity</td><td class="num">' + pct0(alloc.equityFinal) + '</td><td></td><td></td></tr>');
+
+    const notes = alloc.notes.length
+      ? alloc.notes.map(n => '<li class="' + n.kind + '">' + esc(n.text) + "</li>").join("")
+      : "<li>No overrides applied. The allocation follows directly from the blended risk score.</li>";
+
+    const stressRows = stress.map(r => '<tr><td>' + r.name + '</td><td class="num ' + (r.portfolio < 0 ? "neg" : "") + '">' + pctTxt(r.portfolio, 1) + '</td><td class="num">' + pctTxt(r.bench, 1) + '</td><td class="num ' + (r.dollars < 0 ? "neg" : "") + '">' + usd(r.dollars) + "</td></tr>");
+    const metricRows = [
+      ["CAGR", mp.cagr, mb.cagr], ["Volatility", mp.vol, mb.vol], ["Worst year", mp.worst, mb.worst], ["Max drawdown", mp.maxDD, mb.maxDD]
+    ].map(([k, a, b]) => "<tr><td>" + k + '</td><td class="num">' + pctTxt(a, 1) + '</td><td class="num">' + pctTxt(b, 1) + "</td></tr>").join("") +
+      '<tr><td>Sharpe ratio</td><td class="num">' + mp.sharpe.toFixed(2) + '</td><td class="num">' + mb.sharpe.toFixed(2) + "</td></tr>";
+
+    $("ips").innerHTML =
+      '<header class="ips-head"><div><p class="ips-kind">Investment Policy Statement</p><h2 class="ips-name">' + esc(p.name) + '</h2><p class="ips-meta">Prepared ' + today + ". Illustrative model output, not investment advice.</p></div>" +
+      '<div class="ips-actions"><button type="button" class="btn" id="printBtn">Print or save as PDF</button></div></header>' +
+      verdict +
+      "<h3>1. Client summary</h3><dl class=\"facts\">" + facts + "</dl>" +
+      "<h3>2. Strategic asset allocation</h3><div class=\"alloc-bar\" role=\"img\" aria-label=\"Allocation: " + ASSETS.map(a => a + " " + pct0(w[a])).join(", ") + '">' + bar + "</div>" +
+      table(["Asset class", "Target", "Range", "Proxy ETF"], allocRows, ["", "num", "num", ""]) +
+      "<h3>3. How the recommendation was reached</h3>" +
+      '<div class="scores"><div><b>' + alloc.tolScore.toFixed(1) + "</b><span>Risk tolerance (willingness)</span></div><div><b>" + alloc.capScore.toFixed(1) + "</b><span>Risk capacity (ability)</span></div><div><b>" + alloc.score.toFixed(1) + "</b><span>Blended score, 80% on the lower</span></div></div>" +
+      '<ul class="notes">' + notes + "</ul>" +
+      "<h3>4. Rebalancing and cash-flow policy</h3><ul class=\"plain\"><li>Review at least annually, and rebalance when any asset class moves outside its range.</li><li>Direct new contributions to underweight asset classes first to limit trading and taxes.</li><li>Fund withdrawals from overweight classes and the cash bucket before selling underweights.</li><li>Reassess the plan after any major life event, such as a job change, inheritance, health event, or retirement date.</li></ul>" +
+      "<h3>5. Historical stress tests (" + first + " to " + last + ")</h3>" +
+      table(["Scenario", "Portfolio", "60/40 benchmark", "Dollar impact"], stressRows, ["", "num", "num", "num"]) +
+      '<p></p>' + table(["Full period", "Portfolio", "60/40 benchmark"], [metricRows], ["", "num", "num"]) +
+      "<h3>6. Growth of $10,000</h3>" +
+      '<p class="legend"><span><i></i>Recommended portfolio, ending ' + usd(g1[g1.length - 1]) + '</span><span><i class="dash"></i>60/40 benchmark, ending ' + usd(g2[g2.length - 1]) + "</span></p>" +
+      '<div class="chart-slot" data-chart="growth"></div>' +
+      "<h3>7. Limitations</h3><ul class=\"plain\"><li>Backtests use annual returns, so drops inside a year (March 2020, for example) are understated.</li><li>The model assumes annual rebalancing and no fees, taxes, or trading costs. Past performance does not predict future results.</li><li>Returns are calendar-year total returns of ETF proxies, net of fund expenses, so they differ slightly from the underlying indexes.</li><li>Questionnaire scoring is a starting point for an advisor conversation, not a substitute for it.</li></ul>";
+
+    $("printBtn").addEventListener("click", () => window.print());
+    const lb = $("livebar");
+    lb.hidden = false;
+    lb.className = "livebar" + (alloc.breach ? " breach" : "");
+    lb.innerHTML = "<span><b>Equity " + pct0(alloc.equityFinal) + ".</b> Worst year " + worstYear + ", " + pctTxt(worstVal, 1) + " against a " + pct0(p.maxLoss) + " limit.</span><span>See statement</span>";
+    drawCharts();
+  }
+
+  /* ---------- wiring ---------- */
+  function setPreset(key) {
+    document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.preset === key)));
+    writeForm(PRESETS[key]);
+    render();
+  }
+  document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => setPreset(b.dataset.preset)));
+  $("intake").addEventListener("input", () => {
+    document.querySelectorAll("[data-preset]").forEach(b => b.setAttribute("aria-pressed", "false"));
+    syncOutputs();
+    if (R) render();
+  });
+  $("intake").addEventListener("submit", e => e.preventDefault());
+  let resizeTimer = null, lastWidth = window.innerWidth;
+  window.addEventListener("resize", () => {
+    if (window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(drawCharts, 120);
+  });
+
+  async function init() {
+    let csv = null, source = null;
+    try {
+      const res = await fetch("data/annual_returns.csv", { cache: "no-cache" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      csv = await res.text();
+      R = parseCSV(csv);
+      try {
+        const s = await fetch("data/SOURCE.txt", { cache: "no-cache" });
+        if (s.ok) source = (await s.text()).trim().replace(/\s*\n\s*/g, " ");
+      } catch (e) { /* the source note is optional */ }
+    } catch (err) {
+      R = parseCSV(SAMPLE_CSV);
+      const n = $("dataNotice");
+      n.hidden = false;
+      n.textContent = "Showing built-in sample returns, which are approximate and entered by hand, because data/annual_returns.csv could not be loaded here. Open the GitHub Pages version of this site for the downloaded ETF data.";
+      source = "Return data: built-in approximate sample, " + R.years[0] + " to " + R.years[R.years.length - 1] + ". Not verified.";
+    }
+    $("sourceNote").textContent = source && /^Return data/.test(source) ? source : "Return data: " + (source || "data/annual_returns.csv") + " Years covered: " + R.years[0] + " to " + R.years[R.years.length - 1] + ".";
+    setPreset("harold");
+  }
+  init();
+})();
+</script>
+</body>
+</html>
